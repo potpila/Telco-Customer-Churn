@@ -1,0 +1,12 @@
+# Virtual Environment (Jangan pernah di-upload ke GitHub)
+env/
+venv/
+.env/
+
+# Python Cache
+__pycache__/
+*.py[cod]
+
+# OS Files
+.DS_Store
+Thumbs.db
