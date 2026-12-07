@@ -8,7 +8,11 @@ label_bab2("st.form, st.selectbox, st.slider, st.number_input, st.metric, st.pro
 st.title("Prediksi Churn Satu Pelanggan")
 st.caption("Pilih model, isi profil pelanggan, lalu lihat probabilitas churn dan saran tindakan retensi.")
 
-models_data, fitur_asli, _, _ = dapatkan_pipeline_dan_model()
+models_data, fitur_asli, X_test, y_test = dapatkan_pipeline_dan_model()
+
+if not models_data:
+    st.error("Model tidak dapat dilatih.")
+    st.stop()
 
 with st.form("form_prediksi"):
     col1, col2 = st.columns(2)
@@ -63,7 +67,7 @@ if tombol:
     skor = round(proba * 100, 1)
     is_churn = proba >= in_threshold
 
-    # Ambil vektor 17 komponen PCA yang benar-benar dibaca model
+    # Ambil vektor 17 komponen PCA
     X_prep = pipeline.named_steps['prep'].transform(df_input)
     X_pca = pipeline.named_steps['pca'].transform(X_prep)[0]
 
