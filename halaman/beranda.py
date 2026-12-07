@@ -1,5 +1,5 @@
 import streamlit as st
-from utils import muat_data, dapatkan_pipeline_dan_model, evaluasi_semua_model, PILAR_ML, label_bab2, kotak
+from utils import muat_data, dapatkan_pipeline_dan_model, PILAR_ML, label_bab2, kotak
 
 label_bab2("st.metric, st.columns, st.container, st.expander, st.markdown")
 
@@ -11,13 +11,37 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 df = muat_data()
+if df.empty:
+    st.error("Dataset tidak dapat dimuat.")
+    st.stop()
+
 total_cust = len(df)
 churn_count = (df['Churn'] == 'Yes').sum()
 churn_rate = (churn_count / total_cust) * 100
 
-# Ambil model terbaik secara OTOMATIS dari data uji (bukan hardcode)
-models_data, _, X_test, y_test = dapatkan_pipeline_dan_model()
-df_eval = evaluasi_semua_model(models_data, X_test, y_test)
+# Ambil model - unpack 4 nilai
+models_data, fitur_asli, X_test, y_test = dapatkan_pipeline_dan_model()
+
+if not models_data:
+    st.error("Model tidak dapat dilatih.")
+    st.stop()
+
+# Hitung metrik untuk menentukan model terbaik
+from sklearn.metrics import classification_report, roc_auc_score
+
+df_eval_rows = []
+for nama, data in models_data.items():
+    pl = data['pipeline']
+    y_pred = pl.predict(X_test)
+    y_prob = pl.predict_proba(X_test)[:, 1]
+    rep = classification_report(y_test, y_pred, output_dict=True, zero_division=0)
+    df_eval_rows.append({
+        'Algoritma': nama,
+        'F1-Score': rep['1']['f1-score'],
+        'ROC-AUC': roc_auc_score(y_test, y_prob),
+    })
+
+df_eval = pd.DataFrame(df_eval_rows)
 terbaik = df_eval.loc[df_eval['F1-Score'].idxmax()]
 
 c1, c2, c3, c4 = st.columns(4)
