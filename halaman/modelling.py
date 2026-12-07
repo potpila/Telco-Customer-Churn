@@ -9,7 +9,7 @@ from utils import label_bab2, kotak, dapatkan_pipeline_dan_model, PILAR_ML
 label_bab2("st.tabs, st.table, st.plotly_chart, st.selectbox, st.metric")
 
 st.title("Modelling & Evaluasi Algoritma (3 Pilar Machine Learning)")
-st.caption("Membandingkan performa 5 algoritma berdasarkan 3 Pilar ML pada data uji (1.409 baris), dengan seluruh fitur diproses melalui PCA 17 komponen.")
+st.caption("Membandingkan 5 algoritma 3 Pilar ML pada data uji (1.409 baris). Model Linear & Jarak diproses via PCA 17 komponen; model Pohon memakai fitur encoding langsung (scale-invariant).")
 
 models_data, fitur_asli, X_test, y_test = dapatkan_pipeline_dan_model()
 
@@ -38,10 +38,12 @@ df_eval = pd.DataFrame(df_eval_rows)
 terbaik = df_eval.loc[df_eval['F1-Score'].idxmax()]
 
 kotak(
-    isi=f"🏆 <b>Model Terbaik: {terbaik['Algoritma']}</b> (Pilar {PILAR_ML[terbaik['Algoritma']]}) — "
-        f"menghasilkan <b>F1-Score {terbaik['F1-Score']:.3f}</b> dan <b>ROC-AUC {terbaik['ROC-AUC']:.3f}</b> tertinggi pada data uji. "
-        f"Seluruh model dievaluasi secara adil: hanya pada <b>data uji</b> (bukan data latih) dengan input <b>17 komponen PCA</b>, "
-        f"sesuai prinsip pencegahan data leakage (M1) dan paradoks akurasi (P13).",
+    isi=f"🏆 <b>Model Terbaik (F1-Score): {terbaik['Algoritma']}</b> (Pilar {PILAR_ML[terbaik['Algoritma']]}) — "
+        f"<b>F1 {terbaik['F1-Score']:.3f}</b>, ROC-AUC {terbaik['ROC-AUC']:.3f} pada data uji. "
+        f"Catatan arsitektur: model <b>Parametrik Linear & Berbasis Jarak</b> melewati <b>PCA 17 komponen</b> "
+        f"untuk mengatasi multikolinearitas (M5, P4), sedangkan model <b>Berbasis Pohon</b> memakai fitur hasil "
+        f"encoding langsung karena tree-based kebal skala & multikolinearitas (P5). "
+        f"Seluruh evaluasi adil: hanya pada <b>data uji</b> (M1) dengan metrik F1 sesuai paradoks akurasi (P13).",
     jenis="sesudah"
 )
 
