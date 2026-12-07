@@ -1,4 +1,5 @@
 import streamlit as st
+import pandas as pd 
 from utils import muat_data, dapatkan_pipeline_dan_model, PILAR_ML, label_bab2, kotak
 
 label_bab2("st.metric, st.columns, st.container, st.expander, st.markdown")
@@ -19,7 +20,7 @@ total_cust = len(df)
 churn_count = (df['Churn'] == 'Yes').sum()
 churn_rate = (churn_count / total_cust) * 100
 
-# Ambil model - unpack 4 nilai
+# Ambil model terbaik secara OTOMATIS dari data uji
 models_data, fitur_asli, X_test, y_test = dapatkan_pipeline_dan_model()
 
 if not models_data:
