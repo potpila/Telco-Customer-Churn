@@ -11,6 +11,16 @@ from sklearn.linear_model import LogisticRegression, SGDClassifier
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import classification_report, roc_auc_score
+
+# Pemetaan 3 Pilar ML (materi P5 AI)
+PILAR_ML = {
+    "Logistic Regression": "Parametrik Linear",
+    "SGD": "Parametrik Linear",
+    "KNN": "Berbasis Jarak",
+    "Decision Tree": "Berbasis Pohon",
+    "Random Forest": "Berbasis Pohon",
+}
 
 @st.cache_data
 def muat_data():
@@ -18,37 +28,35 @@ def muat_data():
     jalur_file = 'WA_Fn-UseC_-Telco-Customer-Churn.csv'
     if not os.path.exists(jalur_file):
         jalur_file = os.path.join('..', 'WA_Fn-UseC_-Telco-Customer-Churn.csv')
-        
     if not os.path.exists(jalur_file):
         st.error("Berkas dataset Telco tidak ditemukan.")
         return pd.DataFrame()
-    
     df = pd.read_csv(jalur_file)
-    # Penanganan 11 baris nilai spasi kosong pada TotalCharges (M2)
     df['TotalCharges'] = pd.to_numeric(df['TotalCharges'].replace(' ', np.nan), errors='coerce')
     df['TotalCharges'] = df['TotalCharges'].fillna(df['TotalCharges'].median())
     return df
 
 @st.cache_resource
 def dapatkan_pipeline_dan_model():
-    """Melatih dan menyimpan pipeline (Preprocessing + PCA 17 + 5 Model) agar konsisten."""
+    """Melatih 5 model (3 Pilar ML) dengan pipeline: Preprocessing -> PCA 17 -> Classifier.
+    Mengembalikan: (hasil, kolom_asli, X_test, y_test) agar evaluasi konsisten di semua halaman."""
     df = muat_data()
-    df = df.drop(columns=['customerID']) # M10: Drop ID Unik
-    
+    df = df.drop(columns=['customerID'])  # M10: drop ID unik
+
     X = df.drop(columns=['Churn'])
     y = df['Churn'].map({'Yes': 1, 'No': 0})
-    
-    # M1: Split di awal untuk mencegah Data Leakage
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
-    
-    # Definisi Fitur
+
+    # M1: split di awal, stratified
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=42, stratify=y)
+
     numeric_features = ['tenure', 'MonthlyCharges', 'TotalCharges']
-    categorical_features = ['gender', 'SeniorCitizen', 'Partner', 'Dependents', 'PhoneService', 
-                            'MultipleLines', 'InternetService', 'OnlineSecurity', 'OnlineBackup', 
-                            'DeviceProtection', 'TechSupport', 'StreamingTV', 'StreamingMovies', 
+    categorical_features = ['gender', 'SeniorCitizen', 'Partner', 'Dependents', 'PhoneService',
+                            'MultipleLines', 'InternetService', 'OnlineSecurity', 'OnlineBackup',
+                            'DeviceProtection', 'TechSupport', 'StreamingTV', 'StreamingMovies',
                             'Contract', 'PaperlessBilling', 'PaymentMethod']
-    
-    # 3 Pilar Machine Learning + Variasi (Hanya definisi classifier)
+
+    # 5 model saja (sesuai revisi dosen) — Liblinear dihapus
     classifiers = {
         "Logistic Regression": LogisticRegression(solver='lbfgs', max_iter=2000, class_weight='balanced', random_state=42),
         "SGD": SGDClassifier(loss='log_loss', max_iter=1000, class_weight='balanced', random_state=42),
@@ -56,37 +64,41 @@ def dapatkan_pipeline_dan_model():
         "Decision Tree": DecisionTreeClassifier(max_depth=6, class_weight='balanced', random_state=42),
         "Random Forest": RandomForestClassifier(n_estimators=200, class_weight='balanced', random_state=42),
     }
-    
-    # Latih semua model dengan Pipeline utuh
+
     hasil = {}
     for nama, clf in classifiers.items():
-        # Buat ulang preprocessor & pca untuk setiap model agar state-nya terisolasi
-        prep = ColumnTransformer(
-            transformers=[
-                ('num', StandardScaler(), numeric_features),
-                ('cat', OneHotEncoder(drop='first', handle_unknown='ignore'), categorical_features)
-            ])
-        
-        pca_step = PCA(n_components=17, random_state=42) # PCA DIKUNCI 17 KOMPONEN
-        
-        # Gabungkan: Preprocessing -> PCA 17 -> Classifier
-        full_pipeline = Pipeline([
-            ('prep', prep),
-            ('pca', pca_step),
-            ('clf', clf)
+        # State terisolasi per model
+        prep = ColumnTransformer(transformers=[
+            ('num', StandardScaler(), numeric_features),
+            ('cat', OneHotEncoder(drop='first', handle_unknown='ignore'), categorical_features)
         ])
-        
+        pca_step = PCA(n_components=17, random_state=42)  # PCA dikunci 17 komponen
+        full_pipeline = Pipeline([('prep', prep), ('pca', pca_step), ('clf', clf)])
         full_pipeline.fit(X_train, y_train)
-        
-        hasil[nama] = {
-            'pipeline': full_pipeline,
-            'akurasi': full_pipeline.score(X_test, y_test),
-        }
-        
-    return hasil, X.columns # Kembalikan kolom asli untuk validasi input user di form prediksi
+        hasil[nama] = {'pipeline': full_pipeline}
+
+    return hasil, X.columns, X_test, y_test
+
+def evaluasi_semua_model(models_data, X_test, y_test):
+    """Satu-satunya sumber angka metrik untuk seluruh aplikasi (evaluasi HANYA pada data uji)."""
+    rows = []
+    for nama, data in models_data.items():
+        pl = data['pipeline']
+        y_pred = pl.predict(X_test)
+        y_prob = pl.predict_proba(X_test)[:, 1]
+        rep = classification_report(y_test, y_pred, output_dict=True, zero_division=0)
+        rows.append({
+            'Algoritma': nama,
+            'Pilar': PILAR_ML.get(nama, ''),
+            'Akurasi': rep['accuracy'],
+            'Precision (Churn=1)': rep['1']['precision'],
+            'Recall (Churn=1)': rep['1']['recall'],
+            'F1-Score': rep['1']['f1-score'],
+            'ROC-AUC': roc_auc_score(y_test, y_prob),
+        })
+    return pd.DataFrame(rows)
 
 def pasang_tema():
-    """Menyuntikkan CSS modern yang bersih, konsisten, dan memperbaiki pemotongan elemen atas."""
     st.markdown("""
     <style>
     .block-container { padding-top: 4.8rem !important; padding-bottom: 2rem !important; max-width: 1180px; }
@@ -94,6 +106,13 @@ def pasang_tema():
     .hero-banner h1 { color: white !important; margin: 0; font-size: 1.9rem; font-weight: 700; }
     .hero-banner p { color: #DBEAFE; margin: 0.4rem 0 0 0; font-size: 1rem; }
     div[data-testid="stMetric"] { background: #FFFFFF; border: 1px solid #E2E8F0; border-left: 4px solid #2563EB; border-radius: 10px; padding: 12px 16px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05); }
+    /* PERBAIKAN TEKS TERPOTONG: nilai metric dikecilkan + boleh turun baris */
+    div[data-testid="stMetricValue"] {
+        font-size: 1.35rem !important;
+        line-height: 1.15 !important;
+        overflow-wrap: anywhere !important;
+        white-space: normal !important;
+    }
     .kotak { padding: 12px 16px; border-radius: 8px; margin: 10px 0; font-size: 0.95rem; line-height: 1.5; }
     .kotak.info { background-color: #EFF6FF; border-left: 4px solid #2563EB; color: #1E3A8A; }
     .kotak.sebelum { background-color: #FEF2F2; border-left: 4px solid #EF4444; color: #991B1B; }
@@ -103,10 +122,8 @@ def pasang_tema():
     """, unsafe_allow_html=True)
 
 def label_bab2(komponen):
-    """Menampilkan penanda komponen Bab 2 Streamlit."""
     st.markdown(f'<div class="badge-bab2">🏷️ Komponen Bab 2: {komponen}</div>', unsafe_allow_html=True)
 
 def kotak(isi, jenis="info", judul=None):
-    """Menampilkan kotak informasi gaya callout (info, sebelum, sesudah)."""
     header = f"<b>{judul}</b><br>" if judul else ""
     st.markdown(f'<div class="kotak {jenis}">{header}{isi}</div>', unsafe_allow_html=True)
