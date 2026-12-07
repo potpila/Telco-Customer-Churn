@@ -37,7 +37,7 @@ if hasattr(st, "navigation"):
 
     with st.sidebar:
         st.markdown("### 📡 Telco Churn Web")
-        st.caption("Kelompok 1 · Kelas 05TPLP011\nTeknik Informatika · Univ. Pamulang")
+        st.caption("Kelompok 1 · Kelas 05TPLP011\nTeknik Informatika · Universitas Pamulang")
         st.divider()
 
     nav.run()
