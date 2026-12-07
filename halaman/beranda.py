@@ -1,9 +1,8 @@
 import streamlit as st
-from utils import muat_data, label_bab2, kotak
+from utils import muat_data, dapatkan_pipeline_dan_model, evaluasi_semua_model, PILAR_ML, label_bab2, kotak
 
 label_bab2("st.metric, st.columns, st.container, st.expander, st.markdown")
 
-# Hero Banner
 st.markdown("""
 <div class="hero-banner">
     <h1>Prediksi Churn Pelanggan Telco</h1>
@@ -16,18 +15,22 @@ total_cust = len(df)
 churn_count = (df['Churn'] == 'Yes').sum()
 churn_rate = (churn_count / total_cust) * 100
 
-# 4 KPI Metrik Utama
+# Ambil model terbaik secara OTOMATIS dari data uji (bukan hardcode)
+models_data, _, X_test, y_test = dapatkan_pipeline_dan_model()
+df_eval = evaluasi_semua_model(models_data, X_test, y_test)
+terbaik = df_eval.loc[df_eval['F1-Score'].idxmax()]
+
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Total Pelanggan", f"{total_cust:,}", help="Jumlah baris data pada dataset Telco")
 c2.metric("Tingkat Churn", f"{churn_rate:.1f}%", help="Persentase pelanggan yang berhenti berlangganan")
-c3.metric("Model Unggulan", "L-BFGS (LogReg)", help="Model dengan nilai F1-Score (0.701) & ROC-AUC (0.851) tertinggi")
-c4.metric("ROC-AUC Terbaik", "0.851", help="Kemampuan model membedakan pelanggan churn dan loyal")
+c3.metric("Model Unggulan", terbaik['Algoritma'],
+          help=f"Pilar: {PILAR_ML[terbaik['Algoritma']]} — F1-Score {terbaik['F1-Score']:.3f} tertinggi pada data uji (PCA 17 komponen)")
+c4.metric("ROC-AUC Terbaik", f"{terbaik['ROC-AUC']:.3f}",
+          help=f"Diukur pada data uji (1.409 baris) milik model {terbaik['Algoritma']}")
 
 st.write("")
 
-# 2 Kolom: Alur Pengerjaan & Profil Kelompok
 col_alur, col_tim = st.columns([3, 2])
-
 with col_alur:
     with st.container(border=True):
         st.subheader("📌 Alur Proyek Machine Learning")
@@ -35,10 +38,9 @@ with col_alur:
         1. **Eksplorasi Data (EDA)**: Menemukan pola utama penyebab churn (kontrak bulanan, fiber optic, tagihan tinggi).
         2. **Preprocessing**: Penanganan 11 data hilang pada `TotalCharges`, pencegahan data leakage, split 80:20, serta scaling & encoding.
         3. **Reduksi Dimensi (PCA)**: Mereduksi 30 fitur menjadi 17 komponen utama (menjaga 95% variansi informasi).
-        4. **Modelling & Evaluasi**: Komparasi 4 model (**L-BFGS**, **Logistic Regression**, **SGD**, **KNN**) dengan fokus metrik F1-Score & ROC-AUC.
+        4. **Modelling & Evaluasi**: Komparasi 5 model 3 Pilar ML — **Logistic Regression, SGD, KNN, Decision Tree, Random Forest** — dengan fokus metrik F1-Score & ROC-AUC pada data uji.
         5. **Penerapan Prediksi**: Simulasi prediksi individual dan prediksi massal berbasis file CSV.
         """)
-
 with col_tim:
     with st.container(border=True):
         st.subheader("👥 Kelompok 1 (Kelas 05TPLP011)")
@@ -46,13 +48,13 @@ with col_tim:
         - **Aulia Fahri Husaeni** — NIM `241011401408`
         - **Fauzan Ayub** — NIM `241011401409`
         - **Muhamad Raihan Rizky Pratama** — NIM `241011401410`
-        
+
         *Teknik Informatika · Fakultas Ilmu Komputer · Universitas Pamulang*
         """)
 
 kotak(
     isi="Biaya mempertahankan pelanggan lama (*retention*) terbukti 5x lebih hemat dibanding mencari pelanggan baru. "
-        "Karena target churn tidak seimbang (26.5% vs 73.5%), evaluasi diarahkan pada F1-Score dan ROC-AUC untuk meminimalkan pelanggan churn yang terlewat.",
+        "Karena target churn tidak seimbang (26,5% vs 73,5%), evaluasi diarahkan pada F1-Score dan ROC-AUC untuk meminimalkan pelanggan churn yang terlewat.",
     jenis="info",
     judul="💡 Mengapa Prediksi Churn Ini Krusial Bagi Bisnis?"
 )
