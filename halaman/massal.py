@@ -7,7 +7,11 @@ label_bab2("st.selectbox, st.slider, st.file_uploader, st.dataframe, st.download
 st.title("Prediksi Massal (CSV)")
 st.caption("Unggah file CSV berisi banyak pelanggan, lalu unduh hasil prediksinya.")
 
-models_data, fitur_asli, _, _ = dapatkan_pipeline_dan_model()
+models_data, fitur_asli, X_test, y_test = dapatkan_pipeline_dan_model()
+
+if not models_data:
+    st.error("Model tidak dapat dilatih.")
+    st.stop()
 
 c1, c2 = st.columns(2)
 with c1:
@@ -31,7 +35,7 @@ elif uploaded is not None:
         st.error(f"Gagal membaca CSV: {e}")
 
 if df_user is not None:
-    # Isi kolom yang hilang dengan nilai aman, lalu urutkan sesuai kolom training
+    # Isi kolom yang hilang dengan nilai aman
     for col in fitur_asli:
         if col not in df_user.columns:
             if col in ['tenure', 'MonthlyCharges', 'TotalCharges', 'SeniorCitizen']:
