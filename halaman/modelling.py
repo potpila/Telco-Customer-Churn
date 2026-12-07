@@ -3,8 +3,8 @@ import pandas as pd
 import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
-from sklearn.metrics import confusion_matrix, roc_curve, roc_auc_score
-from utils import label_bab2, kotak, dapatkan_pipeline_dan_model, evaluasi_semua_model, PILAR_ML
+from sklearn.metrics import confusion_matrix, roc_curve, roc_auc_score, classification_report
+from utils import label_bab2, kotak, dapatkan_pipeline_dan_model, PILAR_ML
 
 label_bab2("st.tabs, st.table, st.plotly_chart, st.selectbox, st.metric")
 
@@ -12,10 +12,31 @@ st.title("Modelling & Evaluasi Algoritma (3 Pilar Machine Learning)")
 st.caption("Membandingkan performa 5 algoritma berdasarkan 3 Pilar ML pada data uji (1.409 baris), dengan seluruh fitur diproses melalui PCA 17 komponen.")
 
 models_data, fitur_asli, X_test, y_test = dapatkan_pipeline_dan_model()
-df_eval = evaluasi_semua_model(models_data, X_test, y_test)
+
+if not models_data:
+    st.error("Model tidak dapat dilatih. Silakan periksa dataset.")
+    st.stop()
+
+# Hitung metrik
+df_eval_rows = []
+for nama, data in models_data.items():
+    pl = data['pipeline']
+    y_pred = pl.predict(X_test)
+    y_prob = pl.predict_proba(X_test)[:, 1]
+    rep = classification_report(y_test, y_pred, output_dict=True, zero_division=0)
+    df_eval_rows.append({
+        'Algoritma': nama,
+        'Pilar': PILAR_ML.get(nama, ''),
+        'Akurasi': rep['accuracy'],
+        'Precision (Churn=1)': rep['1']['precision'],
+        'Recall (Churn=1)': rep['1']['recall'],
+        'F1-Score': rep['1']['f1-score'],
+        'ROC-AUC': roc_auc_score(y_test, y_prob),
+    })
+
+df_eval = pd.DataFrame(df_eval_rows)
 terbaik = df_eval.loc[df_eval['F1-Score'].idxmax()]
 
-# Kotak hijau: HANYA 1 model terbaik (dinamis dari hasil hitung nyata)
 kotak(
     isi=f"🏆 <b>Model Terbaik: {terbaik['Algoritma']}</b> (Pilar {PILAR_ML[terbaik['Algoritma']]}) — "
         f"menghasilkan <b>F1-Score {terbaik['F1-Score']:.3f}</b> dan <b>ROC-AUC {terbaik['ROC-AUC']:.3f}</b> tertinggi pada data uji. "
@@ -27,7 +48,6 @@ kotak(
 t1, t2, t3 = st.tabs(["📊 Perbandingan 5 Model", "🎯 Confusion Matrix", "📈 Kurva ROC"])
 
 with t1:
-    # Tabel tampil rapi (string), grafik pakai angka (numeric) -> bug 'count' hilang
     tabel = df_eval.copy()
     for col in ['Akurasi', 'Precision (Churn=1)', 'Recall (Churn=1)', 'F1-Score', 'ROC-AUC']:
         tabel[col] = tabel[col].map(lambda v: f"{v:.3f}")
