@@ -1,99 +1,104 @@
 import streamlit as st
 import pandas as pd
-from utils import label_bab2, kotak, muat_data, dapatkan_pipeline_dan_model
+import plotly.express as px
+from utils import label_bab2, kotak, dapatkan_pipeline_dan_model
 
-label_bab2("st.form, st.slider, st.selectbox, st.radio, st.progress, st.metric, st.form_submit_button")
+label_bab2("st.form, st.selectbox, st.slider, st.number_input, st.metric, st.progress, st.expander, st.dataframe")
 
-st.title("Prediksi Satu Pelanggan (Simulasi Interaktif)")
-st.caption("Uji probabilitas risiko churn menggunakan model Machine Learning nyata yang telah diproses melalui PCA (17 komponen).")
+st.title("Prediksi Churn Satu Pelanggan")
+st.caption("Pilih model, isi profil pelanggan, lalu lihat probabilitas churn dan saran tindakan retensi.")
 
-# Ambil model dan kolom fitur yang dibutuhkan
-models_data, fitur_dibutuhkan = dapatkan_pipeline_dan_model()
-
-skenario = st.radio(
-    "💡 Pilih Skenario Demo Cepat:",
-    options=["Kustom Sendiri", "Contoh 1: Pelanggan Baru Berisiko Tinggi", "Contoh 2: Pelanggan Setia Risiko Rendah"],
-    horizontal=True
-)
-
-if skenario == "Contoh 1: Pelanggan Baru Berisiko Tinggi":
-    def_tenure, def_contract, def_monthly = 3, "Month-to-month", 85.0
-    def_internet, def_payment, def_support = "Fiber optic", "Electronic check", "No"
-elif skenario == "Contoh 2: Pelanggan Setia Risiko Rendah":
-    def_tenure, def_contract, def_monthly = 48, "Two year", 45.0
-    def_internet, def_payment, def_support = "DSL", "Credit card (automatic)", "Yes"
-else:
-    def_tenure, def_contract, def_monthly = 12, "Month-to-month", 65.0
-    def_internet, def_payment, def_support = "Fiber optic", "Electronic check", "No"
+models_data, fitur_asli = dapatkan_pipeline_dan_model()
 
 with st.form("form_prediksi"):
     col1, col2 = st.columns(2)
-    with col1:
-        in_tenure = st.slider("Lama Berlangganan / Tenure (Bulan):", 0, 72, def_tenure)
-        in_contract = st.selectbox("Jenis Kontrak:", ["Month-to-month", "One year", "Two year"], index=["Month-to-month", "One year", "Two year"].index(def_contract))
-        in_monthly = st.slider("Tagihan Bulanan ($):", 18.0, 120.0, float(def_monthly))
-        
-    with col2:
-        in_internet = st.selectbox("Layanan Internet:", ["Fiber optic", "DSL", "No"], index=["Fiber optic", "DSL", "No"].index(def_internet))
-        in_payment = st.selectbox("Metode Pembayaran:", ["Electronic check", "Mailed check", "Bank transfer (automatic)", "Credit card (automatic)"], index=["Electronic check", "Mailed check", "Bank transfer (automatic)", "Credit card (automatic)"].index(def_payment))
-        in_support = st.selectbox("Dukungan Teknis (Tech Support):", ["No", "Yes", "No internet service"], index=["No", "Yes", "No internet service"].index(def_support))
-        
-    in_threshold = st.slider("Ambang Batas Keputusan (Threshold %):", 10, 90, 50, help="Menurunkan threshold akan meningkatkan sensitivitas deteksi churn (Recall naik, Precision turun).")
-    
-    tombol_submit = st.form_submit_button("🔮 Hitung Estimasi Risiko Churn (Model PCA 17 Komponen)", type="primary", use_container_width=True)
 
-if tombol_submit:
-    # 1. Buat DataFrame input persis seperti struktur data asli
-    input_data = pd.DataFrame([{
-        'tenure': in_tenure,
-        'MonthlyCharges': in_monthly,
-        'TotalCharges': in_tenure * in_monthly, # Estimasi total charges
-        'gender': 'Female', 'SeniorCitizen': 0, 'Partner': 'No', 'Dependents': 'No',
-        'PhoneService': 'Yes' if in_internet != "No" else 'No',
-        'MultipleLines': 'No', 'InternetService': in_internet, 'OnlineSecurity': 'No',
-        'OnlineBackup': 'No', 'DeviceProtection': 'No', 'TechSupport': in_support,
-        'StreamingTV': 'No', 'StreamingMovies': 'No', 'Contract': in_contract,
-        'PaperlessBilling': 'Yes', 'PaymentMethod': in_payment
-    }])
-    
-    # Pastikan urutan kolom sama dengan data training
-    input_data = input_data.reindex(columns=fitur_dibutuhkan, fill_value='No')
-    
-    # Pilih model terbaik (misal: Random Forest atau L-BFGS)
-    model_terbaik = models_data["Random Forest (Tree-Based)"] # Atau ganti ke L-BFGS sesuai preferensi
-    
-    # 2. Prediksi (Pipeline otomatis melakukan Scaling -> PCA 17 Komponen -> Prediksi)
-    proba_churn = model_terbaik['pipeline'].predict_proba(input_data)[0][1]
-    skor_risiko = round(proba_churn * 100, 1)
-    is_churn = skor_risiko >= in_threshold
-    
+    with col1:
+        in_model = st.selectbox("Model yang dipakai", list(models_data.keys()))
+        in_gender = st.selectbox("Gender", ["Female", "Male"])
+        in_senior = st.selectbox("Senior Citizen", ["No", "Yes"])
+        in_partner = st.selectbox("Partner", ["No", "Yes"])
+        in_dependents = st.selectbox("Dependents", ["No", "Yes"])
+        in_tenure = st.slider("Tenure (bulan)", 0, 72, 12)
+        in_phone = st.selectbox("Phone Service", ["No", "Yes"])
+        in_multi = st.selectbox("Multiple Lines", ["No phone service", "No", "Yes"])
+        in_internet = st.selectbox("Internet Service", ["No", "DSL", "Fiber optic"])
+        in_sec = st.selectbox("Online Security", ["No internet service", "No", "Yes"])
+
+    with col2:
+        in_backup = st.selectbox("Online Backup", ["No internet service", "No", "Yes"])
+        in_dev = st.selectbox("Device Protection", ["No internet service", "No", "Yes"])
+        in_support = st.selectbox("Tech Support", ["No internet service", "No", "Yes"])
+        in_tv = st.selectbox("Streaming TV", ["No internet service", "No", "Yes"])
+        in_movie = st.selectbox("Streaming Movies", ["No internet service", "No", "Yes"])
+        in_contract = st.selectbox("Contract", ["Month-to-month", "One year", "Two year"])
+        in_paper = st.selectbox("Paperless Billing", ["No", "Yes"])
+        in_payment = st.selectbox("Payment Method", ["Electronic check", "Mailed check", "Bank transfer (automatic)", "Credit card (automatic)"])
+        in_monthly = st.number_input("Monthly Charges ($)", min_value=18.25, max_value=118.75, value=70.00, step=0.05, format="%.2f")
+        in_total = st.number_input("Total Charges ($) (0 = otomatis tenure × bulanan)", min_value=0.0, max_value=9000.0, value=0.0, step=1.0, format="%.2f")
+
+    in_threshold = st.slider("Threshold churn", 0.10, 0.90, 0.50, 0.05,
+                             help="Menurunkan threshold meningkatkan sensitivitas deteksi (recall naik, precision turun).")
+    tombol = st.form_submit_button("🔮 Prediksi", type="primary", use_container_width=True)
+
+if tombol:
+    total_final = in_total if in_total > 0 else round(in_tenure * in_monthly, 2)
+
+    baris = {
+        'gender': in_gender, 'SeniorCitizen': 1 if in_senior == "Yes" else 0,
+        'Partner': in_partner, 'Dependents': in_dependents,
+        'tenure': int(in_tenure), 'PhoneService': in_phone,
+        'MultipleLines': in_multi, 'InternetService': in_internet,
+        'OnlineSecurity': in_sec, 'OnlineBackup': in_backup,
+        'DeviceProtection': in_dev, 'TechSupport': in_support,
+        'StreamingTV': in_tv, 'StreamingMovies': in_movie,
+        'Contract': in_contract, 'PaperlessBilling': in_paper,
+        'PaymentMethod': in_payment, 'MonthlyCharges': float(in_monthly),
+        'TotalCharges': float(total_final)
+    }
+    df_input = pd.DataFrame([baris]).reindex(columns=fitur_asli)
+
+    pipeline = models_data[in_model]['pipeline']
+    proba = pipeline.predict_proba(df_input)[0][1]
+    skor = round(proba * 100, 1)
+    is_churn = proba >= in_threshold
+
+    # Ambil vektor 17 komponen PCA yang benar-benar dibaca model
+    X_prep = pipeline.named_steps['prep'].transform(df_input)
+    X_pca = pipeline.named_steps['pca'].transform(X_prep)[0]
+
     st.divider()
-    st.subheader("Hasil Evaluasi Model Machine Learning:")
-    
-    col_res1, col_res2 = st.columns([1, 2])
-    with col_res1:
+    st.subheader(f"Hasil Evaluasi — {in_model}")
+
+    col_r1, col_r2 = st.columns([1, 2])
+    with col_r1:
         if is_churn:
             st.error("⚠️ STATUS: BERPOTENSI CHURN")
         else:
             st.success("✅ STATUS: PELANGGAN SETIA (LOYAL)")
-            
-        st.metric("Probabilitas Churn", f"{skor_risiko}%", delta=f"{skor_risiko - in_threshold}% dari threshold", delta_color="inverse")
-        st.progress(skor_risiko / 100.0)
-        st.caption("Catatan: Input Anda otomatis diproses melalui 17 Komponen PCA sebelum diprediksi.")
-        
-    with col_res2:
+        st.metric("Probabilitas Churn", f"{skor}%", delta=f"{round((proba - in_threshold) * 100, 1)}% dari threshold", delta_color="inverse")
+        st.progress(min(proba, 1.0))
+
+    with col_r2:
         if is_churn:
-            kotak(
-                isi="• <b>Tawarkan Migrasi Kontrak</b>: Berikan diskon khusus untuk komitmen kontrak 1 atau 2 tahun.<br>"
-                    "• <b>Bundling Dukungan Teknis</b>: Tambahkan gratis 3 bulan Tech Support.<br>"
-                    "• <b>Review Metode Pembayaran</b>: Sarankan pembayaran otomatis untuk mengurangi friksi.",
-                jenis="sebelum",
-                judul="🎯 Tindakan Retensi yang Disarankan:"
-            )
+            kotak(isi="• <b>Tawarkan migrasi kontrak</b> 1–2 tahun dengan diskon khusus.<br>"
+                      "• <b>Bundling Tech Support</b> gratis 3 bulan pertama.<br>"
+                      "• <b>Sarankan pembayaran otomatis</b> (bank transfer / credit card).",
+                  jenis="sebelum", judul="🎯 Tindakan Retensi yang Disarankan:")
         else:
-            kotak(
-                isi="• Pelanggan memiliki profil loyalitas yang sehat.<br>"
-                    "• Peluang <i>up-selling</i> layanan streaming atau paket perlindungan perangkat.",
-                jenis="sesudah",
-                judul="🎉 Saran Pengelolaan Akun Pelanggan:"
-            )
+            kotak(isi="• Profil loyalitas sehat, risiko sangat rendah.<br>"
+                      "• Peluang <i>up-selling</i> layanan streaming / perlindungan perangkat.",
+                  jenis="sesudah", judul="🎉 Saran Pengelolaan Akun:")
+
+    with st.expander("🔬 Bukti Konsistensi PCA: Atribut yang Dibaca Model (17 Komponen)"):
+        st.markdown(
+            "Form di atas berisi **19 fitur asli**. Pipeline otomatis melakukan "
+            "StandardScaler + One-Hot Encoding → **PCA 17 komponen**. "
+            "Vektor berikut adalah 17 angka yang benar-benar masuk ke model:"
+        )
+        df_pca = pd.DataFrame({'Komponen': [f"PC{i}" for i in range(1, 18)], 'Nilai': X_pca.round(3)})
+        st.dataframe(df_pca, use_container_width=True, hide_index=True)
+        fig_pca = px.bar(df_pca, x='Komponen', y='Nilai', title="Nilai 17 Komponen PCA untuk Pelanggan Ini",
+                         color_discrete_sequence=['#2563EB'])
+        fig_pca.update_layout(height=300, margin=dict(l=20, r=20, t=40, b=20))
+        st.plotly_chart(fig_pca, use_container_width=True)
