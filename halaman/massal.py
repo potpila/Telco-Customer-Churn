@@ -7,7 +7,7 @@ label_bab2("st.selectbox, st.slider, st.file_uploader, st.dataframe, st.download
 st.title("Prediksi Massal (CSV)")
 st.caption("Unggah file CSV berisi banyak pelanggan, lalu unduh hasil prediksinya.")
 
-models_data, fitur_asli = dapatkan_pipeline_dan_model()
+models_data, fitur_asli, _, _ = dapatkan_pipeline_dan_model()
 
 c1, c2 = st.columns(2)
 with c1:
