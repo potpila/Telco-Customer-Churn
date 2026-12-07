@@ -11,9 +11,8 @@ from sklearn.linear_model import LogisticRegression, SGDClassifier
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import classification_report, roc_auc_score
 
-# Pemetaan 3 Pilar ML (materi P5 AI)
+# Pemetaan 3 Pilar ML
 PILAR_ML = {
     "Logistic Regression": "Parametrik Linear",
     "SGD": "Parametrik Linear",
@@ -28,9 +27,11 @@ def muat_data():
     jalur_file = 'WA_Fn-UseC_-Telco-Customer-Churn.csv'
     if not os.path.exists(jalur_file):
         jalur_file = os.path.join('..', 'WA_Fn-UseC_-Telco-Customer-Churn.csv')
+        
     if not os.path.exists(jalur_file):
         st.error("Berkas dataset Telco tidak ditemukan.")
         return pd.DataFrame()
+    
     df = pd.read_csv(jalur_file)
     df['TotalCharges'] = pd.to_numeric(df['TotalCharges'].replace(' ', np.nan), errors='coerce')
     df['TotalCharges'] = df['TotalCharges'].fillna(df['TotalCharges'].median())
@@ -38,114 +39,59 @@ def muat_data():
 
 @st.cache_resource
 def dapatkan_pipeline_dan_model():
-    """Melatih 5 model (3 Pilar ML) dengan pipeline: Preprocessing -> PCA 17 -> Classifier.
-    Hyperparameter sudah di-tune untuk dataset Telco + PCA 17 komponen."""
-    df = muat_data()
-    df = df.drop(columns=['customerID'])  # M10: drop ID unik
-
-    X = df.drop(columns=['Churn'])
-    y = df['Churn'].map({'Yes': 1, 'No': 0})
-
-    # M1: split di awal, stratified
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=y)
-
-    numeric_features = ['tenure', 'MonthlyCharges', 'TotalCharges']
-    categorical_features = ['gender', 'SeniorCitizen', 'Partner', 'Dependents', 'PhoneService',
-                            'MultipleLines', 'InternetService', 'OnlineSecurity', 'OnlineBackup',
-                            'DeviceProtection', 'TechSupport', 'StreamingTV', 'StreamingMovies',
-                            'Contract', 'PaperlessBilling', 'PaymentMethod']
-
-    # ═══════════════════════════════════════════════════════════════
-    # HYPERPARAMETER YANG SUDAH DI-TUNE (bukan default lagi)
-    # ═══════════════════════════════════════════════════════════════
-    classifiers = {
-        # PILAR 1: Parametrik Linear
-        "Logistic Regression": LogisticRegression(
-            solver='lbfgs', 
-            max_iter=2000, 
-            class_weight='balanced',
-            C=1.0,          # Regularization strength (default=1.0, sudah optimal)
-            random_state=42
-        ),
-        "SGD": SGDClassifier(
-            loss='log_loss', 
-            max_iter=1000, 
-            class_weight='balanced',
-            learning_rate='optimal',  # Lebih stabil dari default 'constant'
-            eta0=0.01,
-            random_state=42
-        ),
-        # PILAR 2: Berbasis Jarak
-        "KNN": KNeighborsClassifier(
-            n_neighbors=9,        # Default=5, tapi 9 lebih baik untuk PCA space
-            weights='distance',   # Bobot berdasarkan jarak (lebih akurat)
-            metric='euclidean'
-        ),
-        # PILAR 3: Berbasis Pohon
-        "Decision Tree": DecisionTreeClassifier(
-            max_depth=8,          # Default=None (overfit), 8 lebih generalizable
-            min_samples_split=10, # Default=2, naikkan untuk hindari overfit
-            min_samples_leaf=5,   # Default=1, naikkan untuk smoothing
-            class_weight='balanced',
-            random_state=42
-        ),
-        "Random Forest": RandomForestClassifier(
-            n_estimators=300,     # Default=100, naikkan untuk stabilitas
-            max_depth=12,         # Default=None (overfit), batasi untuk PCA space
-            min_samples_split=10,
-            min_samples_leaf=5,
-            class_weight='balanced',
-            random_state=42
-        ),
-    }
-
-    # Latih semua model dengan Pipeline utuh
-    hasil = {}
-    for nama, clf in classifiers.items():
-        # Buat ulang preprocessor & pca untuk setiap model agar state-nya terisolasi
-        prep = ColumnTransformer(
-            transformers=[
-                ('num', StandardScaler(), numeric_features),
-                ('cat', OneHotEncoder(drop='first', handle_unknown='ignore'), categorical_features)
-            ])
+    """Melatih 5 model (3 Pilar ML) dengan pipeline: Preprocessing -> PCA 17 -> Classifier."""
+    try:
+        df = muat_data()
+        if df.empty:
+            raise ValueError("Dataset kosong")
         
-        pca_step = PCA(n_components=17, random_state=42)  # PCA DIKUNCI 17 KOMPONEN
+        df = df.drop(columns=['customerID'])
         
-        # Gabungkan: Preprocessing -> PCA 17 -> Classifier
-        full_pipeline = Pipeline([
-            ('prep', prep),
-            ('pca', pca_step),
-            ('clf', clf)
-        ])
+        X = df.drop(columns=['Churn'])
+        y = df['Churn'].map({'Yes': 1, 'No': 0})
         
-        full_pipeline.fit(X_train, y_train)
+        X_train, X_test, y_train, y_test = train_test_split(
+            X, y, test_size=0.2, random_state=42, stratify=y)
         
-        hasil[nama] = {
-            'pipeline': full_pipeline,
-            'akurasi': full_pipeline.score(X_test, y_test),
+        numeric_features = ['tenure', 'MonthlyCharges', 'TotalCharges']
+        categorical_features = ['gender', 'SeniorCitizen', 'Partner', 'Dependents', 'PhoneService', 
+                                'MultipleLines', 'InternetService', 'OnlineSecurity', 'OnlineBackup', 
+                                'DeviceProtection', 'TechSupport', 'StreamingTV', 'StreamingMovies', 
+                                'Contract', 'PaperlessBilling', 'PaymentMethod']
+        
+        classifiers = {
+            "Logistic Regression": LogisticRegression(solver='lbfgs', max_iter=2000, class_weight='balanced', random_state=42),
+            "SGD": SGDClassifier(loss='log_loss', max_iter=1000, class_weight='balanced', random_state=42),
+            "KNN": KNeighborsClassifier(n_neighbors=7),
+            "Decision Tree": DecisionTreeClassifier(max_depth=6, class_weight='balanced', random_state=42),
+            "Random Forest": RandomForestClassifier(n_estimators=200, class_weight='balanced', random_state=42),
         }
         
-    return hasil, X.columns  # Kembalikan kolom asli untuk validasi input user
-
-def evaluasi_semua_model(models_data, X_test, y_test):
-    """Satu-satunya sumber angka metrik untuk seluruh aplikasi (evaluasi HANYA pada data uji)."""
-    rows = []
-    for nama, data in models_data.items():
-        pl = data['pipeline']
-        y_pred = pl.predict(X_test)
-        y_prob = pl.predict_proba(X_test)[:, 1]
-        rep = classification_report(y_test, y_pred, output_dict=True, zero_division=0)
-        rows.append({
-            'Algoritma': nama,
-            'Pilar': PILAR_ML.get(nama, ''),
-            'Akurasi': rep['accuracy'],
-            'Precision (Churn=1)': rep['1']['precision'],
-            'Recall (Churn=1)': rep['1']['recall'],
-            'F1-Score': rep['1']['f1-score'],
-            'ROC-AUC': roc_auc_score(y_test, y_prob),
-        })
-    return pd.DataFrame(rows)
+        hasil = {}
+        for nama, clf in classifiers.items():
+            prep = ColumnTransformer(
+                transformers=[
+                    ('num', StandardScaler(), numeric_features),
+                    ('cat', OneHotEncoder(drop='first', handle_unknown='ignore'), categorical_features)
+                ])
+            
+            pca_step = PCA(n_components=17, random_state=42)
+            
+            full_pipeline = Pipeline([
+                ('prep', prep),
+                ('pca', pca_step),
+                ('clf', clf)
+            ])
+            
+            full_pipeline.fit(X_train, y_train)
+            hasil[nama] = {'pipeline': full_pipeline}
+        
+        # Return 4 nilai: hasil, kolom, X_test, y_test
+        return hasil, X.columns, X_test, y_test
+        
+    except Exception as e:
+        st.error(f"Error dalam pelatihan model: {str(e)}")
+        return {}, pd.Index([]), pd.DataFrame(), pd.Series()
 
 def pasang_tema():
     st.markdown("""
